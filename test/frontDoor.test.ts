@@ -1,0 +1,86 @@
+/**
+ * THE FRONT DOOR, tgif.html. One tile, three doors, and the door for today
+ * is the black one. The rule for which door is today's is the only arithmetic
+ * on the page, so it is the thing tested hardest.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (f: string) => readFileSync(new URL("../" + f, import.meta.url));
+const PAGE = read("tgif.html").toString();
+const SCRIPT = PAGE.match(/<script>([\s\S]*?)<\/script>/)![1];
+const P = new Function(SCRIPT.replace('"use strict";', "") +
+  "\nreturn {liveDoor, todayLine, FRIDAY_TURNS, FORM_FRAME, FORM_OPEN};")
+  .call(undefined) as any;
+
+function pngSize(f: string): [number, number] {
+  const b = read(f);
+  assert.equal(b.toString("latin1", 1, 4), "PNG", f + " is not a PNG");
+  return [b.readUInt32BE(16), b.readUInt32BE(20)];
+}
+
+test("today's door follows the week as Rob runs it", () => {
+  const SUN = 0, MON = 1, TUE = 2, WED = 3, THU = 4, FRI = 5, SAT = 6;
+  // The round is Friday morning: the board is what a man wants.
+  assert.equal(P.liveDoor(FRI, 7), "scores");
+  assert.equal(P.liveDoor(FRI, 12), "scores");
+  assert.equal(P.liveDoor(FRI, P.FRIDAY_TURNS - 1), "scores");
+  // Friday afternoon the next invitation is out, through Monday.
+  assert.equal(P.liveDoor(FRI, P.FRIDAY_TURNS), "playing");
+  for (const d of [SAT, SUN, MON]) for (const h of [0, 9, 23]) assert.equal(P.liveDoor(d, h), "playing");
+  // Picks are Tuesday to Thursday night. Never Monday: the field is not set.
+  for (const d of [TUE, WED, THU]) for (const h of [0, 9, 23]) assert.equal(P.liveDoor(d, h), "picks");
+  assert.notEqual(P.liveDoor(MON, 12), "picks");
+});
+
+test("every hour of the week has exactly one live door, and it is a real one", () => {
+  const ids = [...PAGE.matchAll(/data-door="(\w+)"/g)].map(m => m[1]);
+  assert.deepEqual(ids.slice().sort(), ["picks", "playing", "scores"]);
+  for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++) assert.ok(ids.includes(P.liveDoor(d, h)));
+});
+
+test("the day is said in words, so the black door has a reason", () => {
+  assert.equal(P.todayLine(2, "picks"), "Tuesday. Picks are open.");
+  assert.equal(P.todayLine(5, "scores"), "Friday. It's game day.");
+  assert.equal(P.todayLine(6, "playing"), "Saturday. Are you in for Friday?");
+  // Colour is never the only signal: the live door carries a line of words too.
+  assert.equal((PAGE.match(/<span class="flag">TAP HERE TODAY<\/span>/g) || []).length, 3);
+  assert.match(PAGE, /\.door\.live \.flag\{display:block;\}/);
+});
+
+test("the doors lead to the same two pages and Rob's own form", () => {
+  assert.match(PAGE, /<a class="door" id="doorPicks" data-door="picks" href="picks\.html">/);
+  assert.match(PAGE, /<a class="door" id="doorScores" data-door="scores" href="score\.html">/);
+  assert.match(P.FORM_FRAME, /^https:\/\/docs\.google\.com\/forms\/d\/[\w-]+\/viewform\?embedded=true$/);
+  assert.equal(P.FORM_OPEN, "https://tinyurl.com/tgifplay");
+  // The form is only fetched when asked for, so the page opens with no signal.
+  assert.doesNotMatch(PAGE, /<iframe[^>]*\ssrc=/);
+});
+
+test("a man who goes through a door can get back", () => {
+  assert.match(PAGE, /<button id="formBack">/);
+  assert.match(read("score.html").toString(), /<p id="homeBar"><a class="wide plain" href="tgif\.html">TGIF home<\/a><\/p>/);
+  assert.match(read("picks.html").toString(), /<a id="homeLink" href="tgif\.html">/);
+});
+
+test("tgif.html is TGIF on the home screen, with its own picture", () => {
+  assert.match(PAGE, /<meta name="apple-mobile-web-app-title" content="TGIF">/);
+  assert.match(PAGE, /<link rel="apple-touch-icon" sizes="180x180" href="icon-tgif-180\.png">/);
+  assert.match(PAGE, /<link rel="manifest" href="tgif\.webmanifest">/);
+  const m = JSON.parse(read("tgif.webmanifest").toString());
+  assert.equal(m.short_name, "TGIF");
+  assert.equal(m.start_url, "tgif.html");
+  for (const i of m.icons) {
+    const [w, h] = pngSize(i.src);
+    assert.equal(i.sizes, w + "x" + h, i.src);
+  }
+  assert.notDeepEqual(read("icon-tgif-180.png"), read("icon-scores-180.png"));
+  assert.notDeepEqual(read("icon-tgif-180.png"), read("icon-picks-180.png"));
+});
+
+test("nothing on the front door is under 18px of type", () => {
+  const css = PAGE.match(/<style>([\s\S]*?)<\/style>/)![1].replace(/\/\*[\s\S]*?\*\//g, "");
+  const small = [...css.matchAll(/font(?:-size)?:[^;}]*?(\d+)px/g)].map(m => +m[1]).filter(n => n < 18);
+  assert.deepEqual(small, []);
+});

@@ -1,0 +1,14 @@
+{
+  "id": "tgif.html",
+  "name": "TGIF",
+  "short_name": "TGIF",
+  "start_url": "tgif.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "icon-tgif-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-tgif-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-tgif-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
