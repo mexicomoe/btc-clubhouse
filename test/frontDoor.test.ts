@@ -66,7 +66,7 @@ test("a man who goes through a door can get back", () => {
 
 test("tgif.html is TGIF on the home screen, with its own picture", () => {
   assert.match(PAGE, /<meta name="apple-mobile-web-app-title" content="TGIF">/);
-  assert.match(PAGE, /<link rel="apple-touch-icon" sizes="180x180" href="icon-tgif-180\.png">/);
+  assert.match(PAGE, /<link rel="apple-touch-icon" sizes="180x180" href="icon-tgif-blue-180\.png">/);
   assert.match(PAGE, /<link rel="manifest" href="tgif\.webmanifest">/);
   const m = JSON.parse(read("tgif.webmanifest").toString());
   assert.equal(m.short_name, "TGIF");
@@ -75,8 +75,8 @@ test("tgif.html is TGIF on the home screen, with its own picture", () => {
     const [w, h] = pngSize(i.src);
     assert.equal(i.sizes, w + "x" + h, i.src);
   }
-  assert.notDeepEqual(read("icon-tgif-180.png"), read("icon-scores-180.png"));
-  assert.notDeepEqual(read("icon-tgif-180.png"), read("icon-picks-180.png"));
+  assert.notDeepEqual(read("icon-tgif-blue-180.png"), read("icon-scores-180.png"));
+  assert.notDeepEqual(read("icon-tgif-blue-180.png"), read("icon-picks-180.png"));
 });
 
 test("nothing on the front door is under 18px of type", () => {
