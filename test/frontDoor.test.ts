@@ -66,7 +66,12 @@ test("a man who goes through a door can get back", () => {
 
 test("tgif.html is TGIF on the home screen, with its own picture", () => {
   assert.match(PAGE, /<meta name="apple-mobile-web-app-title" content="TGIF">/);
-  assert.match(PAGE, /<link rel="apple-touch-icon" sizes="180x180" href="icon-tgif-blue-180\.png">/);
+  // The picture rides inside the page, so a slow phone cannot fail to fetch it,
+  // and it is the same picture as the file, byte for byte.
+  const inl = PAGE.match(/<link rel="apple-touch-icon" sizes="180x180" href="data:image\/png;base64,([A-Za-z0-9+\/=]+)">/);
+  assert.ok(inl, "the tile picture is not written into the page");
+  assert.deepEqual(Buffer.from(inl![1], "base64"), read("icon-tgif-blue-180.png"));
+  assert.equal((PAGE.match(/rel="apple-touch-icon"/g) || []).length, 1, "one picture, not two");
   assert.match(PAGE, /<link rel="manifest" href="tgif\.webmanifest">/);
   const m = JSON.parse(read("tgif.webmanifest").toString());
   assert.equal(m.short_name, "TGIF");
