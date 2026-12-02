@@ -71,6 +71,23 @@ a.door,button.door{
 
 #foot{font-size:18px;font-weight:600;margin:18px 0 10px;}
 
+/* "KEEP THIS ON YOUR PHONE". Shown to a man who opened the link in a browser,
+   with the steps for HIS phone and no other. Blue, the tile's own colour, so
+   the box and the tile it makes are plainly the same thing. Gone for good the
+   moment he is using the tile. */
+#keep{border:4px solid #1565d8;border-radius:10px;margin:0 0 14px;overflow:hidden;}
+#keepHead{background:#1565d8;color:#fff;font-size:21px;font-weight:800;padding:10px 14px;margin:0;}
+#keepBody{padding:10px 14px 12px;}
+#keepBody ol{margin:0 0 8px;padding-left:1.3em;}
+#keepBody li{font-size:19px;font-weight:700;margin:0 0 8px;}
+#keepBody p{font-size:18px;font-weight:600;margin:0 0 8px;}
+#keepBody svg{width:26px;height:26px;vertical-align:-6px;}
+#keep button{min-height:52px;padding:8px 16px;border:3px solid var(--ink);border-radius:8px;
+  background:var(--paper);color:var(--ink);font-family:inherit;font-size:20px;font-weight:800;cursor:pointer;}
+#keep button.go{background:#1565d8;color:#fff;border-color:#1565d8;width:100%;margin:0 0 8px;}
+#keepShow{width:100%;min-height:48px;margin:0 0 14px;border:3px solid #1565d8;border-radius:8px;
+  background:var(--paper);color:#1565d8;font-family:inherit;font-size:19px;font-weight:800;cursor:pointer;}
+
 /* THE INVITATION, INSIDE THE PAGE. A tile opened from the home screen has no
    Back button of its own, so the bar across the top is the only way home and
    it never scrolls away. */
@@ -90,6 +107,12 @@ a.door,button.door{
 <section id="home">
   <h1>TGIF</h1>
   <p id="today"></p>
+
+  <div id="keep" class="hide">
+    <p id="keepHead">First time? Put TGIF on your phone.</p>
+    <div id="keepBody"></div>
+  </div>
+  <button id="keepShow" class="hide">Put TGIF on my phone &#8212; show me how</button>
 
   <button class="door" id="doorPlaying" data-door="playing">
     <span class="flag">TAP HERE TODAY</span>
@@ -158,7 +181,89 @@ function todayLine(day,door){
   return names[day]+". "+why[door];
 }
 
+/**
+ * WHAT IS THIS MAN HOLDING, AND IS HE ALREADY IN THE TILE?
+ *
+ *   "tile"     opened from the home screen. He is done; show him nothing.
+ *   "iphone"   an iPhone in Safari, the one browser that offers the tile the
+ *              plain way
+ *   "elsewhere" an iPhone inside another app's browser (Chrome, Google,
+ *              Facebook), where Add to Home Screen may not be offered at all
+ *   "android"  an Android phone
+ *   "other"    a laptop or anything else: nothing to install, say nothing
+ *
+ * `ua` is the browser's own description of itself and `standalone` is true
+ * when the page was opened from a home-screen tile.
+ */
+function whichPhone(ua,standalone){
+  ua=String(ua||"");
+  if(standalone) return "tile";
+  if(/iPhone|iPad|iPod/.test(ua))
+    return /CriOS|FxiOS|EdgiOS|GSA\/|FBAN|FBAV|Instagram|Line\//.test(ua)?"elsewhere":"iphone";
+  if(/Android/.test(ua)) return "android";
+  return "other";
+}
+
+/* The iPhone's Share mark, drawn here so the steps can show the thing to tap
+   and not just name it. */
+var SHARE='<svg viewBox="0 0 24 24" fill="none" stroke="#1565d8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-label="Share"><path d="M12 15V3"/><path d="M7.5 7.5L12 3l4.5 4.5"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+
+/** The steps for his phone, as the inside of the blue box. */
+function keepSteps(kind){
+  if(kind==="iphone") return '<ol>'+
+    '<li>Tap the Share button '+SHARE+' at the bottom of the screen.</li>'+
+    '<li>Scroll down. Tap <b>Add to Home Screen</b>.</li>'+
+    '<li>Tap <b>Add</b>.</li></ol>'+
+    '<p>You get a blue tile with a yellow flag. Use that from now on.</p>'+
+    '<p>No Share button? Tap the three dots &#8226;&#8226;&#8226; first.</p>';
+  if(kind==="elsewhere") return '<p>This has to be opened in <b>Safari</b>, the blue compass on your iPhone.</p>'+
+    '<ol><li>Tap <b>Copy the link</b> below.</li>'+
+    '<li>Open Safari. Tap the address bar. Tap <b>Paste and Go</b>.</li></ol>'+
+    '<button id="keepCopy" class="go">Copy the link</button>';
+  if(kind==="android") return '<button id="keepInstall" class="go hide">Put TGIF on my phone</button>'+
+    '<ol id="keepByHand">'+
+    '<li>Tap the three dots &#8942; at the top right of the screen.</li>'+
+    '<li>Tap <b>Add to Home screen</b>.</li>'+
+    '<li>Tap <b>Add</b> or <b>Install</b>.</li></ol>'+
+    '<p>You get a blue tile with a yellow flag. Use that from now on.</p>';
+  return "";
+}
+
 function $(id){return document.getElementById(id);}
+
+/* He can put the box away; it shrinks to one line he can open again. Kept in
+   the phone if the phone allows it, and it works the same if it does not. */
+function keepHidden(){ try{return localStorage.getItem("tgif.keepHidden")==="1";}catch(e){return false;} }
+function setKeepHidden(v){ try{localStorage.setItem("tgif.keepHidden",v?"1":"0");}catch(e){} }
+
+var installAsk=null;   /* Android's own install offer, when Chrome makes one */
+
+function drawKeep(){
+  var standalone=(typeof navigator!=="undefined"&&navigator.standalone===true)||
+    (typeof matchMedia==="function"&&matchMedia("(display-mode: standalone)").matches);
+  var kind=whichPhone(typeof navigator!=="undefined"?navigator.userAgent:"",standalone);
+  var html=keepSteps(kind);
+  if(!html){ $("keep").classList.add("hide"); $("keepShow").classList.add("hide"); return; }
+  var hidden=keepHidden();
+  $("keep").classList.toggle("hide",hidden);
+  $("keepShow").classList.toggle("hide",!hidden);
+  $("keepBody").innerHTML=html+'<button id="keepLater">Hide this</button>';
+  $("keepLater").addEventListener("click",function(){ setKeepHidden(true); drawKeep(); });
+  if($("keepCopy")) $("keepCopy").addEventListener("click",function(){
+    var b=$("keepCopy"),link=location.href.split("?")[0];
+    var said=function(){ b.textContent="Copied. Now open Safari."; };
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(said,function(){ b.textContent=link; });
+    else b.textContent=link;
+  });
+  if($("keepInstall")&&installAsk){
+    /* Chrome offered to do it in one tap: show the button, drop the steps. */
+    $("keepInstall").classList.remove("hide"); $("keepByHand").classList.add("hide");
+    $("keepInstall").addEventListener("click",function(){
+      var ask=installAsk; installAsk=null; ask.prompt();
+      if(ask.userChoice) ask.userChoice.then(function(){ drawKeep(); });
+    });
+  }
+}
 
 function draw(){
   var now=new Date(),door=liveDoor(now.getDay(),now.getHours());
@@ -194,6 +299,10 @@ if(typeof document!=="undefined"){
   $("formLink").setAttribute("href",FORM_OPEN);
   $("doorPlaying").addEventListener("click",openForm);
   $("formBack").addEventListener("click",closeForm);
+  $("keepShow").addEventListener("click",function(){ setKeepHidden(false); drawKeep(); });
+  window.addEventListener("beforeinstallprompt",function(e){ e.preventDefault(); installAsk=e; drawKeep(); });
+  window.addEventListener("appinstalled",function(){ installAsk=null; setKeepHidden(true); drawKeep(); });
+  drawKeep();
   /* A tile left open overnight must not show yesterday's door. */
   document.addEventListener("visibilitychange",function(){ if(!document.hidden&&$("formScreen").classList.contains("hide")) draw(); });
   window.addEventListener("pageshow",draw);

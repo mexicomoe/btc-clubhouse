@@ -11,7 +11,7 @@ const read = (f: string) => readFileSync(new URL("../" + f, import.meta.url));
 const PAGE = read("tgif.html").toString();
 const SCRIPT = PAGE.match(/<script>([\s\S]*?)<\/script>/)![1];
 const P = new Function(SCRIPT.replace('"use strict";', "") +
-  "\nreturn {liveDoor, todayLine, FRIDAY_TURNS, FORM_FRAME, FORM_OPEN};")
+  "\nreturn {liveDoor, todayLine, FRIDAY_TURNS, FORM_FRAME, FORM_OPEN, whichPhone, keepSteps};")
   .call(undefined) as any;
 
 function pngSize(f: string): [number, number] {
@@ -88,4 +88,53 @@ test("nothing on the front door is under 18px of type", () => {
   const css = PAGE.match(/<style>([\s\S]*?)<\/style>/)![1].replace(/\/\*[\s\S]*?\*\//g, "");
   const small = [...css.matchAll(/font(?:-size)?:[^;}]*?(\d+)px/g)].map(m => +m[1]).filter(n => n < 18);
   assert.deepEqual(small, []);
+});
+
+/* ---------- "keep this on your phone" ---------- */
+
+const UA = {
+  safari: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+  chromeIos: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1",
+  googleIos: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GSA/343.0.695551749 Mobile/15E148 Safari/604.1",
+  facebookIos: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/490.0]",
+  android: "Mozilla/5.0 (Linux; Android 14; SM-S911U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+  mac: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+};
+
+test("each man is shown the steps for the phone in his hand", () => {
+  assert.equal(P.whichPhone(UA.safari, false), "iphone");
+  assert.equal(P.whichPhone(UA.android, false), "android");
+  // Inside another app's browser the tile may not be on offer: send him to Safari.
+  for (const ua of [UA.chromeIos, UA.googleIos, UA.facebookIos]) assert.equal(P.whichPhone(ua, false), "elsewhere");
+  // A laptop has nothing to install, and an unknown thing is not guessed at.
+  assert.equal(P.whichPhone(UA.mac, false), "other");
+  assert.equal(P.whichPhone("", false), "other");
+  assert.equal(P.whichPhone(undefined, false), "other");
+});
+
+test("a man already in the tile is never asked to install it", () => {
+  for (const ua of Object.values(UA)) assert.equal(P.whichPhone(ua, true), "tile");
+  assert.equal(P.keepSteps("tile"), "");
+  assert.equal(P.keepSteps("other"), "");
+});
+
+test("the steps name the real buttons, and the tile he will get", () => {
+  const ios = P.keepSteps("iphone"), and = P.keepSteps("android"), els = P.keepSteps("elsewhere");
+  assert.match(ios, /Add to Home Screen/);
+  assert.match(ios, /<svg[^>]*aria-label="Share"/);          // the mark, not just its name
+  assert.match(and, /Add to Home screen/);                     // Android spells it with a small s
+  assert.match(and, /id="keepInstall"/);
+  assert.match(els, /Safari/);
+  assert.match(els, /id="keepCopy"/);
+  for (const s of [ios, and]) assert.match(s, /blue tile with a yellow flag/);
+});
+
+test("the box can be put away and brought back, and never blocks a door", () => {
+  assert.match(PAGE, /<button id="keepShow" class="hide">/);
+  assert.match(PAGE, /id="keepLater">Hide this<\/button>/);
+  // The box sits above the doors but is not one of them and covers nothing.
+  assert.doesNotMatch(PAGE, /#keep\{[^}]*position:\s*(fixed|absolute)/);
+  // Storage that throws must not take the page down with it.
+  assert.match(PAGE, /function keepHidden\(\)\{ try\{/);
+  assert.match(PAGE, /function setKeepHidden\(v\)\{ try\{/);
 });
