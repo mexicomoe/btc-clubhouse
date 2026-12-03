@@ -104,12 +104,32 @@ const UA = {
 test("each man is shown the steps for the phone in his hand", () => {
   assert.equal(P.whichPhone(UA.safari, false), "iphone");
   assert.equal(P.whichPhone(UA.android, false), "android");
-  // Inside another app's browser the tile may not be on offer: send him to Safari.
-  for (const ua of [UA.chromeIos, UA.googleIos, UA.facebookIos]) assert.equal(P.whichPhone(ua, false), "elsewhere");
+  // Chrome on an iPhone makes the tile too. It is never sent away to Safari:
+  // Rob's own phone opens links in Chrome, and the first version did that to him.
+  assert.equal(P.whichPhone(UA.chromeIos, false), "chrome");
+  // Inside another app's browser the tile may not be on offer: send him out.
+  for (const ua of [UA.googleIos, UA.facebookIos]) assert.equal(P.whichPhone(ua, false), "elsewhere");
   // A laptop has nothing to install, and an unknown thing is not guessed at.
   assert.equal(P.whichPhone(UA.mac, false), "other");
   assert.equal(P.whichPhone("", false), "other");
   assert.equal(P.whichPhone(undefined, false), "other");
+});
+
+test("the iPhone steps are the four taps Rob made on a real phone", () => {
+  for (const k of ["iphone", "chrome"]) {
+    const s = P.keepSteps(k);
+    assert.equal((s.match(/<li>/g) || []).length, 4, k + " should have four steps");
+    assert.match(s, /<svg[^>]*aria-label="Share"/);
+    // "View More" hides Add to Home Screen on a newer iPhone. Without this
+    // line a man opens the Share list, does not see it, and stops.
+    assert.match(s, /If you see <b>View More<\/b>, tap it\./);
+    assert.ok(s.indexOf("View More") < s.indexOf("Add to Home Screen"), k + ": View More comes first");
+    assert.match(s, /Tap <b>Add<\/b>\./);
+  }
+  // Where the Share button is differs, and each is told his own.
+  assert.match(P.keepSteps("iphone"), /at the bottom of the screen/);
+  assert.match(P.keepSteps("chrome"), /at the top of the screen, beside the address/);
+  assert.doesNotMatch(P.keepSteps("chrome"), /Safari/);
 });
 
 test("a man already in the tile is never asked to install it", () => {
