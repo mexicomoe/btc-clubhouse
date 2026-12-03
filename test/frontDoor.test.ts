@@ -11,7 +11,7 @@ const read = (f: string) => readFileSync(new URL("../" + f, import.meta.url));
 const PAGE = read("tgif.html").toString();
 const SCRIPT = PAGE.match(/<script>([\s\S]*?)<\/script>/)![1];
 const P = new Function(SCRIPT.replace('"use strict";', "") +
-  "\nreturn {liveDoor, todayLine, FRIDAY_TURNS, FORM_FRAME, FORM_OPEN, whichPhone, keepSteps};")
+  "\nreturn {liveDoor, todayLine, FRIDAY_TURNS, FORM_FRAME, FORM_OPEN, whichPhone, keepSteps, isQuiet, QUIET_UNTIL, QUIET_SAYS};")
   .call(undefined) as any;
 
 function pngSize(f: string): [number, number] {
@@ -137,4 +137,25 @@ test("the box can be put away and brought back, and never blocks a door", () => 
   // Storage that throws must not take the page down with it.
   assert.match(PAGE, /function keepHidden\(\)\{ try\{/);
   assert.match(PAGE, /function setKeepHidden\(v\)\{ try\{/);
+});
+
+/* ---------- a week with no round ---------- */
+
+test("a quiet week points at no door, and ends by itself", () => {
+  const at = (iso: string) => new Date(iso).getTime();
+  assert.equal(P.isQuiet(at("2026-12-03T10:00:00"), "2026-12-04T15:00:00"), true);
+  assert.equal(P.isQuiet(at("2026-12-04T14:59:00"), "2026-12-04T15:00:00"), true);
+  // From that moment the ordinary week is back, with nothing to undo.
+  assert.equal(P.isQuiet(at("2026-12-04T15:00:00"), "2026-12-04T15:00:00"), false);
+  assert.equal(P.isQuiet(at("2026-12-08T10:00:00"), "2026-12-04T15:00:00"), false);
+  // Blank, or nonsense, is a normal week. Never quiet by accident.
+  assert.equal(P.isQuiet(at("2026-12-03T10:00:00"), ""), false);
+  assert.equal(P.isQuiet(at("2026-12-03T10:00:00"), "soon"), false);
+  // While quiet, draw() asks liveDoor for nothing.
+  assert.match(SCRIPT, /var door=quiet\?null:liveDoor\(now\.getDay\(\),now\.getHours\(\)\);/);
+});
+
+test("the quiet setting in the page is a real moment, or blank", () => {
+  if (P.QUIET_UNTIL !== "") assert.ok(!isNaN(new Date(P.QUIET_UNTIL).getTime()), "QUIET_UNTIL is not a date");
+  assert.ok(P.QUIET_SAYS.length > 0);
 });
