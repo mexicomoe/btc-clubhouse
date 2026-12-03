@@ -174,6 +174,24 @@ function liveDoor(day,hour){
   return "playing";
 }
 
+/**
+ * A WEEK WITH NO ROUND. Until this moment, by the phone's own clock, no door
+ * is black and the page says QUIET_SAYS instead of pointing at one. After it,
+ * the page goes back to the ordinary week by itself; nothing has to be undone.
+ *
+ * Set for the week of 4 December 2026: Rob was home from a trip too late to
+ * set up a round, and the men were being sent the link for the first time. On
+ * a Thursday the page would have told them "TAP HERE TODAY: My picks" for a
+ * round that was not happening. Leave QUIET_UNTIL as "" in a normal week.
+ */
+var QUIET_UNTIL = "2026-12-04T15:00:00";
+var QUIET_SAYS = "No TGIF this Friday. Your invitation for Friday, December 11 comes Friday afternoon.";
+function isQuiet(nowMs,until){
+  if(!until) return false;
+  var t=new Date(until).getTime();
+  return !isNaN(t)&&nowMs<t;
+}
+
 /** The line under the heading: the day in words, so the black door has a reason. */
 function todayLine(day,door){
   var names=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
@@ -185,10 +203,14 @@ function todayLine(day,door){
  * WHAT IS THIS MAN HOLDING, AND IS HE ALREADY IN THE TILE?
  *
  *   "tile"     opened from the home screen. He is done; show him nothing.
- *   "iphone"   an iPhone in Safari, the one browser that offers the tile the
- *              plain way
- *   "elsewhere" an iPhone inside another app's browser (Chrome, Google,
- *              Facebook), where Add to Home Screen may not be offered at all
+ *   "iphone"   an iPhone in Safari
+ *   "chrome"   an iPhone in Chrome. IT WORKS THERE TOO. The first version of
+ *              this box sent Chrome men off to Safari; Rob's own iPhone opens
+ *              links in Chrome, and he made the tile there in four taps while
+ *              the box was telling him he could not. His steps are the ones
+ *              written below, word for word.
+ *   "elsewhere" an iPhone inside another app's browser (Google, Facebook),
+ *              where Add to Home Screen may not be offered at all
  *   "android"  an Android phone
  *   "other"    a laptop or anything else: nothing to install, say nothing
  *
@@ -199,7 +221,8 @@ function whichPhone(ua,standalone){
   ua=String(ua||"");
   if(standalone) return "tile";
   if(/iPhone|iPad|iPod/.test(ua))
-    return /CriOS|FxiOS|EdgiOS|GSA\/|FBAN|FBAV|Instagram|Line\//.test(ua)?"elsewhere":"iphone";
+    return /FxiOS|EdgiOS|GSA\/|FBAN|FBAV|Instagram|Line\//.test(ua)?"elsewhere":
+           /CriOS/.test(ua)?"chrome":"iphone";
   if(/Android/.test(ua)) return "android";
   return "other";
 }
@@ -210,15 +233,19 @@ var SHARE='<svg viewBox="0 0 24 24" fill="none" stroke="#1565d8" stroke-width="2
 
 /** The steps for his phone, as the inside of the blue box. */
 function keepSteps(kind){
-  if(kind==="iphone") return '<ol>'+
-    '<li>Tap the Share button '+SHARE+' at the bottom of the screen.</li>'+
+  /* THE FOUR TAPS, as Rob did them on his own phone on 3 December. "View
+     More" is real: a newer iPhone folds Add to Home Screen away behind it. */
+  var rest='<li>If you see <b>View More</b>, tap it.</li>'+
     '<li>Scroll down. Tap <b>Add to Home Screen</b>.</li>'+
     '<li>Tap <b>Add</b>.</li></ol>'+
-    '<p>You get a blue tile with a yellow flag. Use that from now on.</p>'+
-    '<p>No Share button? Tap the three dots &#8226;&#8226;&#8226; first.</p>';
-  if(kind==="elsewhere") return '<p>This has to be opened in <b>Safari</b>, the blue compass on your iPhone.</p>'+
+    '<p>You get a blue tile with a yellow flag. Use that from now on.</p>';
+  if(kind==="iphone") return '<ol>'+
+    '<li>Tap the Share button '+SHARE+' at the bottom of the screen. Not there? Tap the three dots &#8226;&#8226;&#8226; first, then <b>Share</b>.</li>'+rest;
+  if(kind==="chrome") return '<ol>'+
+    '<li>Tap the Share button '+SHARE+' at the top of the screen, beside the address.</li>'+rest;
+  if(kind==="elsewhere") return '<p>This has to be opened in <b>Safari</b>, the blue compass on your iPhone, or in <b>Chrome</b>.</p>'+
     '<ol><li>Tap <b>Copy the link</b> below.</li>'+
-    '<li>Open Safari. Tap the address bar. Tap <b>Paste and Go</b>.</li></ol>'+
+    '<li>Open Safari or Chrome. Tap the address bar. Tap <b>Paste and Go</b>.</li></ol>'+
     '<button id="keepCopy" class="go">Copy the link</button>';
   if(kind==="android") return '<button id="keepInstall" class="go hide">Put TGIF on my phone</button>'+
     '<ol id="keepByHand">'+
@@ -251,7 +278,7 @@ function drawKeep(){
   $("keepLater").addEventListener("click",function(){ setKeepHidden(true); drawKeep(); });
   if($("keepCopy")) $("keepCopy").addEventListener("click",function(){
     var b=$("keepCopy"),link=location.href.split("?")[0];
-    var said=function(){ b.textContent="Copied. Now open Safari."; };
+    var said=function(){ b.textContent="Copied. Now open Safari or Chrome."; };
     if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(said,function(){ b.textContent=link; });
     else b.textContent=link;
   });
@@ -266,8 +293,11 @@ function drawKeep(){
 }
 
 function draw(){
-  var now=new Date(),door=liveDoor(now.getDay(),now.getHours());
-  $("today").textContent=todayLine(now.getDay(),door);
+  var now=new Date(),quiet=isQuiet(now.getTime(),QUIET_UNTIL);
+  var door=quiet?null:liveDoor(now.getDay(),now.getHours());
+  $("today").textContent=quiet?QUIET_SAYS:todayLine(now.getDay(),door);
+  $("foot").textContent=quiet?"Nothing to do today. All three will work from Friday afternoon.":
+    "All three work any day. The black one is today's.";
   var home=$("home"),live=null,doors=document.querySelectorAll(".door");
   for(var i=0;i<doors.length;i++){
     var on=doors[i].getAttribute("data-door")===door;
